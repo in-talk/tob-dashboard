@@ -9,7 +9,8 @@
 import React, { useMemo, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { GetServerSideProps } from "next";
-import { Database, Plus } from "lucide-react";
+import Link from "next/link";
+import { Database, Plus, Pencil } from "lucide-react";
 
 import { withAuth } from "@/utils/auth";
 import { fetcher } from "@/utils/fetcher";
@@ -175,8 +176,18 @@ function LabelTables() {
         )}
         <ul className="divide-y">
           {genTables.map((t) => (
-            <li key={t} className="py-2 text-sm font-mono">
-              {t}
+            <li
+              key={t}
+              className="py-2 flex items-center justify-between gap-3"
+            >
+              <span className="text-sm font-mono">{t}</span>
+              <Link
+                href={`/label_managment?collectionType=${encodeURIComponent(t)}`}
+                className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Manage labels
+              </Link>
             </li>
           ))}
         </ul>

@@ -18,10 +18,18 @@ export enum Campaign {
 }
 
 export function getCampaignLabel(campaignName: string): string {
-  // Normalize input (handle case sensitivity)
-  const normalizedName = campaignName.toUpperCase().trim();
+  const raw = (campaignName ?? "").trim();
 
-  // Check if campaign exists
+  // Already a full Mongo collection name (e.g. GEN / auto-campaign tables like
+  // "labels_80000_warranty", or a plain "labels_10000") — use it directly so
+  // the Label Management editor can work on any collection, not just the fixed
+  // campaign enum below.
+  if (/^labels_[a-z0-9_]+$/i.test(raw)) {
+    return raw;
+  }
+
+  // Otherwise treat it as a campaign NAME and map via the enum (unchanged).
+  const normalizedName = raw.toUpperCase();
   if (!(normalizedName in Campaign)) {
     throw new Error(`Invalid campaign: "${campaignName}"`);
   }
