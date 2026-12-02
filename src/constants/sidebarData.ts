@@ -8,6 +8,7 @@ import {
   FormInputIcon,
   FileText,
   Network,
+  Database,
 } from "lucide-react";
 import { Campaign } from "@/lib/utils";
 
@@ -132,6 +133,11 @@ export const sideBarData = {
           url: "/label_managment/?HIMP",
         },
       ],
+    },
+    {
+      name: "Label Tables",
+      url: "/label-tables",
+      icon: Database,
     },
     {
       name: "Audio Formatter",

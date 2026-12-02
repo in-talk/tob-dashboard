@@ -22,6 +22,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       return ![
         "/users",
         "/label_managment",
+        "/label-tables",
         "/audio-formatter",
         "/admin",
         "/keyword_finder",

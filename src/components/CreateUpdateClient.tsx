@@ -185,6 +185,38 @@ export default function CreateUpdateClient({
     }
   }, [watchedCampaignId, form]);
 
+  // GEN / auto campaign (80000): the label table is not a free-text field but
+  // a dropdown of the tables created on the Label Tables page. Detect whether
+  // the selected campaign is GEN, and load its tables.
+  const selectedCampaign = useMemo(
+    () =>
+      campaigns?.find(
+        (c) => c.campaign_id?.toString() === watchedCampaignId?.toString()
+      ),
+    [campaigns, watchedCampaignId]
+  );
+  const isGenCampaign = Number(selectedCampaign?.campaign_code) === 80000;
+
+  const [genTables, setGenTables] = useState<string[]>([]);
+  const [genTablesLoading, setGenTablesLoading] = useState(false);
+  useEffect(() => {
+    if (!isGenCampaign) return;
+    let cancelled = false;
+    setGenTablesLoading(true);
+    fetch("/api/label-tables?campaignCode=80000")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.ok) setGenTables(d.tables ?? []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setGenTablesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isGenCampaign]);
+
   const onSubmit = async (data: CreateClientValues) => {
     const { ips, ips_provider, ...clientData } = data;
     const payload = {
@@ -572,18 +604,56 @@ export default function CreateUpdateClient({
                   name="label_table_name"
                   render={({ field }) => (
                     <FormItem className="md:col-span-2">
-                      <FormLabel>Label Table Name (optional)</FormLabel>
+                      <FormLabel>
+                        {isGenCampaign
+                          ? "Label Table (GEN — required)"
+                          : "Label Table Name (optional)"}
+                      </FormLabel>
                       <FormControl>
-                        <Input
-                          className="!mt-0"
-                          placeholder="e.g. labels_{number} confirm from dev team (blank = default labels_<campaign>)"
-                          {...field}
-                          value={
-                            typeof field.value === "string" ? field.value : ""
-                          }
-                          onChange={(e) => field.onChange(e.target.value)}
-                        />
+                        {isGenCampaign ? (
+                          <Select
+                            onValueChange={field.onChange}
+                            value={
+                              typeof field.value === "string" ? field.value : ""
+                            }
+                          >
+                            <SelectTrigger className="w-full !mt-0">
+                              <SelectValue
+                                placeholder={
+                                  genTablesLoading
+                                    ? "Loading tables…"
+                                    : genTables.length
+                                      ? "Select a label table"
+                                      : "No tables yet — create one on the Label Tables page"
+                                }
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {genTables.map((t) => (
+                                <SelectItem key={t} value={t}>
+                                  {t}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input
+                            className="!mt-0"
+                            placeholder="e.g. labels_{number} confirm from dev team (blank = default labels_<campaign>)"
+                            {...field}
+                            value={
+                              typeof field.value === "string" ? field.value : ""
+                            }
+                            onChange={(e) => field.onChange(e.target.value)}
+                          />
+                        )}
                       </FormControl>
+                      {isGenCampaign && (
+                        <p className="text-xs text-muted-foreground">
+                          Pick the Mongo label table for this client. Create or
+                          copy tables on the Label Tables page.
+                        </p>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}
