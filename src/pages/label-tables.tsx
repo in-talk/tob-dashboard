@@ -10,7 +10,7 @@ import React, { useMemo, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { GetServerSideProps } from "next";
 import Link from "next/link";
-import { Database, Plus, Pencil } from "lucide-react";
+import { Database, Plus, Pencil, RefreshCw } from "lucide-react";
 
 import { withAuth } from "@/utils/auth";
 import { fetcher } from "@/utils/fetcher";
@@ -48,6 +48,39 @@ function LabelTables() {
   const [slug, setSlug] = useState("");
   const [copyFrom, setCopyFrom] = useState<string>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
+  const [resetting, setResetting] = useState<string | null>(null);
+
+  const handleResetCache = async (name: string) => {
+    setResetting(name);
+    try {
+      const res = await fetch("/api/label-tables/reset-cache", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const result = await res.json();
+      if (!res.ok || result?.status !== "ok") {
+        toast({
+          variant: "destructive",
+          description: result?.error || "Failed to reset cache",
+        });
+        return;
+      }
+      const loaded = result?.loaded?.[name];
+      toast({
+        variant: "success",
+        description:
+          typeof loaded === "number"
+            ? `Reloaded ${name} (${loaded} labels) in the brain.`
+            : `Reloaded ${name} in the brain.`,
+      });
+    } catch (err) {
+      console.error("Reset cache failed:", err);
+      toast({ variant: "destructive", description: "Something went wrong" });
+    } finally {
+      setResetting(null);
+    }
+  };
 
   const slugValid = SLUG_RE.test(slug);
   const fullName = `${GEN_PREFIX}${slug}`;
@@ -181,13 +214,27 @@ function LabelTables() {
               className="py-2 flex items-center justify-between gap-3"
             >
               <span className="text-sm font-mono">{t}</span>
-              <Link
-                href={`/label_managment?collectionType=${encodeURIComponent(t)}`}
-                className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Manage labels
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link
+                  href={`/label_managment?collectionType=${encodeURIComponent(t)}`}
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Manage labels
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => handleResetCache(t)}
+                  disabled={resetting === t}
+                  title="Reload this table in the brain after editing its labels"
+                  className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${resetting === t ? "animate-spin" : ""}`}
+                  />
+                  {resetting === t ? "Resetting…" : "Reset cache"}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
