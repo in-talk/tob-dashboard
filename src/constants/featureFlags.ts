@@ -20,7 +20,11 @@
  * the key is then treated as ON on both sides; only an explicit `false`
  * (unticking the checkbox and saving) turns it off.
  */
-export type FeatureFlagKey = "MC_AEP" | "PITCH_CET" | "ACA_SKIP_TURN_2";
+export type FeatureFlagKey =
+  | "MC_AEP"
+  | "PITCH_CET"
+  | "ACA_SKIP_TURN_2"
+  | "GEN_SKIP_STATE";
 
 export type FeatureFlagDef = {
   /** Stored key — must match the ai-voice-bot has_flag("<KEY>") check exactly. */
@@ -55,6 +59,12 @@ export const FEATURE_FLAGS: FeatureFlagDef[] = [
     label: "ACA_SKIP_TURN_2",
     description:
       "ACA only: skip Q1 (turn 2) and jump from the opening pitch straight to the age question (turn 3).",
+  },
+  {
+    key: "GEN_SKIP_STATE",
+    label: "GEN_SKIP_STATE",
+    description:
+      "GEN / auto campaign (80000) only: don't merge the state file into the played audio (e.g. drop T2-M2-STATE from the pitch). Off = state is played as normal.",
   },
 ];
 
