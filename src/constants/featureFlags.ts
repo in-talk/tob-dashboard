@@ -38,6 +38,13 @@ export type FeatureFlagDef = {
    * Must match the `default=` passed to has_flag() in ai-voice-bot.
    */
   defaultValue?: boolean;
+  /**
+   * Campaign codes this flag applies to. When set, the checkbox is only shown
+   * on the client form while the selected campaign's code is in this list
+   * (e.g. ["80000"] = GEN only). Omit to show the flag for every campaign.
+   * This is UI gating only; the flag's behaviour is still enforced in code.
+   */
+  campaignCodes?: string[];
 };
 
 export const FEATURE_FLAGS: FeatureFlagDef[] = [
@@ -65,6 +72,7 @@ export const FEATURE_FLAGS: FeatureFlagDef[] = [
     label: "GEN_SKIP_STATE",
     description:
       "GEN / auto campaign (80000) only: don't merge the state file into the played audio (e.g. drop T2-M2-STATE from the pitch). Off = state is played as normal.",
+    campaignCodes: ["80000"],
   },
 ];
 
