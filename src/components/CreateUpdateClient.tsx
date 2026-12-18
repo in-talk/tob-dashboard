@@ -197,6 +197,19 @@ export default function CreateUpdateClient({
   );
   const isGenCampaign = Number(selectedCampaign?.campaign_code) === 80000;
 
+  // Feature flags shown for the currently selected campaign: a flag with
+  // `campaignCodes` only appears when that campaign is selected (e.g.
+  // GEN_SKIP_STATE -> GEN/80000 only); flags without it show for every campaign.
+  const visibleFlags = useMemo(() => {
+    const code =
+      selectedCampaign?.campaign_code != null
+        ? String(selectedCampaign.campaign_code)
+        : undefined;
+    return FEATURE_FLAGS.filter(
+      (f) => !f.campaignCodes || (code != null && f.campaignCodes.includes(code))
+    );
+  }, [selectedCampaign]);
+
   const [genTables, setGenTables] = useState<string[]>([]);
   const [genTablesLoading, setGenTablesLoading] = useState(false);
   useEffect(() => {
@@ -553,13 +566,13 @@ export default function CreateUpdateClient({
                 />
               </div>
 
-              {FEATURE_FLAGS.length > 0 && (
+              {visibleFlags.length > 0 && (
                 <div className="space-y-3 rounded-md border border-input p-4">
                   <FormLabel className="text-xs uppercase tracking-wide text-muted-foreground">
                     Feature Flags
                   </FormLabel>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {FEATURE_FLAGS.map((flag) => (
+                    {visibleFlags.map((flag) => (
                       <FormField
                         key={flag.key}
                         control={form.control}
