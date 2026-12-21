@@ -98,6 +98,10 @@ interface CallDataTableProps {
   onGlobalSearchChange?: (term: string) => void;
   clientWise?: boolean;
   onClientWiseChange?: (value: boolean) => void;
+  /** client_id -> name, used to render the Client column. */
+  clientNameMap?: Record<string, string>;
+  /** Show a Client column (when several clients are in view). */
+  showClientColumn?: boolean;
 }
 
 const CallDataTable: React.FC<CallDataTableProps> = ({
@@ -115,6 +119,8 @@ const CallDataTable: React.FC<CallDataTableProps> = ({
   onGlobalSearchChange,
   clientWise = true,
   onClientWiseChange,
+  clientNameMap,
+  showClientColumn = false,
 }) => {
   const [data, setData] = useState<CallRecord[]>(callRecords);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -251,6 +257,22 @@ const CallDataTable: React.FC<CallDataTableProps> = ({
       </span>
     ),
     []
+  );
+
+  const clientNameBodyTemplate = useCallback(
+    (rowData: CallRecord) => {
+      const name =
+        clientNameMap?.[String(rowData.client_id)] ?? String(rowData.client_id);
+      return (
+        <span
+          className="text-gray-900 text-sm dark:text-gray-100 whitespace-nowrap"
+          title={name}
+        >
+          {name}
+        </span>
+      );
+    },
+    [clientNameMap]
   );
 
   const callIdBodyTemplate = useCallback(
@@ -501,6 +523,7 @@ const CallDataTable: React.FC<CallDataTableProps> = ({
     () => ({
       base: { padding: "0", background: "transparent" },
       agent: { minWidth: "0px" },
+      client: { minWidth: "120px" },
       callId: { minWidth: "80px" },
       callerId: { minWidth: "100px" },
       duration: { minWidth: "80px" },
@@ -598,6 +621,15 @@ const CallDataTable: React.FC<CallDataTableProps> = ({
                   style={{ ...columnStyles.base, ...columnStyles.agent }}
                   body={agentBodyTemplate}
                 />
+                {showClientColumn && (
+                  <Column
+                    field="client_id"
+                    header="Client"
+                    sortable
+                    style={{ ...columnStyles.base, ...columnStyles.client }}
+                    body={clientNameBodyTemplate}
+                  />
+                )}
                 {role === "admin" && (
                   <Column
                     field="call_id"

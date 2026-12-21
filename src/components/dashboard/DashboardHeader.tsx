@@ -1,6 +1,6 @@
 // components/dashboard/DashboardHeader.tsx
 import AutoRefresh from "@/components/ui/autoRefresh";
-import ClientSelector from "@/components/ui/clientSelector";
+import MultiClientSelector from "@/components/ui/MultiClientSelector";
 import NewDateFilter from "@/components/NewDateFilter";
 import NotificationBell from "@/components/dashboard/NotificationBell";
 
@@ -8,8 +8,12 @@ import NotificationBell from "@/components/dashboard/NotificationBell";
 interface DashboardHeaderProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   clients: any[];
-  selectedClientId: string | null;
-  onClientChange: (clientId: string | null) => void; // Changed from string to string | null
+  selectedClientIds: string[];
+  onClientChange: (clientIds: string[]) => void;
+  /** Admin/superAdmin only: reveal inactive clients in the selector. */
+  showInactiveClients: boolean;
+  onShowInactiveChange: (value: boolean) => void;
+  canToggleInactive: boolean;
   dateRange: { from: Date; to: Date };
   onDateChange: (range: { from: Date; to: Date }) => void;
   autoRefresh: boolean;
@@ -23,8 +27,11 @@ interface DashboardHeaderProps {
 
 export default function DashboardHeader({
   clients,
-  selectedClientId,
+  selectedClientIds,
   onClientChange,
+  showInactiveClients,
+  onShowInactiveChange,
+  canToggleInactive,
   dateRange,
   onDateChange,
   autoRefresh,
@@ -48,14 +55,26 @@ export default function DashboardHeader({
       />
 
       {clients.length > 1 && (
-        <ClientSelector
-          clients={clients}
-          selectedClientId={selectedClientId}
-          onClientChange={onClientChange}
-          label="Select Client"
-          placeholder="Choose a client..."
-          disabled={isLoading}
-        />
+        <div className="flex flex-col gap-1">
+          <MultiClientSelector
+            clients={clients}
+            selectedClientIds={selectedClientIds}
+            onChange={onClientChange}
+            label="Select Clients"
+            placeholder="Choose clients..."
+            disabled={isLoading}
+          />
+          {canToggleInactive && (
+            <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer pl-1">
+              <input
+                type="checkbox"
+                checked={showInactiveClients}
+                onChange={(e) => onShowInactiveChange(e.target.checked)}
+              />
+              Show inactive clients
+            </label>
+          )}
+        </div>
       )}
 
       <div className="flex items-center gap-2">
