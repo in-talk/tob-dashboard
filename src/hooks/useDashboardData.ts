@@ -5,12 +5,13 @@ import { useTimezone } from "@/context/TimezoneContext";
 import { getUTCDateRange } from "@/utils/timezone";
 import { transformAgentData } from "@/utils/transformAgentData";
 import { transformGraphData } from "@/utils/transformGraphData";
+import { mergeGraphData } from "@/utils/mergeGraphData";
 import { useClients } from "./useClients";
 import { Client } from "@/types/client";
 
 interface UseDashboardDataProps {
   userId: string | undefined;
-  selectedClientId: string | null;
+  selectedClientIds: string[];
   dateRange: { from: Date; to: Date };
   pagination: { page: number; pageSize: number };
   serverSearchTerm?: string;
@@ -23,7 +24,7 @@ interface UseDashboardDataProps {
 
 interface CallRecordsPayload {
   [key: string]: unknown;
-  client_id: string | null;
+  client_ids: string[];
   page: number;
   num_of_records: number;
   from_date?: Date | string | null;
@@ -36,7 +37,7 @@ interface CallRecordsPayload {
 
 export function useDashboardData({
   userId,
-  selectedClientId,
+  selectedClientIds,
   dateRange,
   pagination,
   serverSearchTerm,
@@ -50,6 +51,10 @@ export function useDashboardData({
 
   // Use the new hook for clients
   const { clients, isLoading: isClientsLoading, error: clientsError } = useClients(userId);
+
+  const hasSelection = selectedClientIds.length > 0;
+  const primaryClientId = selectedClientIds[0] ?? null;
+  const clientKey = selectedClientIds.join(",");
 
   const utcDateRange = useMemo(
     () => getUTCDateRange(dateRange.from, dateRange.to, timezone),
@@ -73,34 +78,42 @@ export function useDashboardData({
   const keys = useMemo(
     () => ({
       chart:
-        selectedClientId && utcDateRange
-          ? `chart-${selectedClientId}-${utcDateRange.from}-${utcDateRange.to}`
+        hasSelection && utcDateRange
+          ? `chart-${clientKey}-${utcDateRange.from}-${utcDateRange.to}`
           : null,
       call:
-        selectedClientId && utcDateRange
-          ? `call-${clientWise ? selectedClientId : 'all'}-${serverSearchTerm ? 'spec-' + serverSearchTerm + '-' + searchType : 'glob-' + (globalSearchTerm || 'none') + '-' + utcDateRange.from + '-' + utcDateRange.to}-${pagination.page}-${pagination.pageSize}`
+        hasSelection && utcDateRange
+          ? `call-${clientWise ? clientKey : 'all'}-${serverSearchTerm ? 'spec-' + serverSearchTerm + '-' + searchType : 'glob-' + (globalSearchTerm || 'none') + '-' + utcDateRange.from + '-' + utcDateRange.to}-${pagination.page}-${pagination.pageSize}`
           : null,
       agent:
-        selectedClientId && utcDateRange
-          ? `agent-${selectedClientId}-${utcDateRange.from}-${utcDateRange.to}`
+        hasSelection && utcDateRange
+          ? `agent-${clientKey}-${utcDateRange.from}-${utcDateRange.to}`
           : null,
       allClientsAgent:
         showAllClients && clients && clients.length > 0 && utcDateRange
           ? `all-clients-agent-${utcDateRange.from}-${utcDateRange.to}-${clients.map((c: Client) => c.client_id).join(',')}`
           : null,
     }),
-    [selectedClientId, utcDateRange, pagination, serverSearchTerm, searchType, globalSearchTerm, clientWise, showAllClients, clients]
+    [hasSelection, clientKey, utcDateRange, pagination, serverSearchTerm, searchType, globalSearchTerm, clientWise, showAllClients, clients]
   );
 
   const chartDataQuery = useSWR(
     keys.chart,
-    () =>
-      postFetcher("/api/fetchDispositionGraphData", {
-        client_id: selectedClientId,
-        from_date: utcDateRange.from,
-        to_date: utcDateRange.to,
-        timezone,
-      }),
+    async () => {
+      // Fetch each selected client's disposition series and merge them into
+      // one weighted series (percentages weighted by each slot's call volume).
+      const results = await Promise.all(
+        selectedClientIds.map((cid) =>
+          postFetcher("/api/fetchDispositionGraphData", {
+            client_id: cid,
+            from_date: utcDateRange.from,
+            to_date: utcDateRange.to,
+            timezone,
+          })
+        )
+      );
+      return { graphData: mergeGraphData(results.map((r) => r?.graphData ?? [])) };
+    },
     { revalidateOnFocus: false, revalidateOnReconnect: true }
   );
 
@@ -108,7 +121,8 @@ export function useDashboardData({
     keys.call,
     () => {
       const payload: CallRecordsPayload = {
-        client_id: clientWise ? selectedClientId : null,
+        // clientWise OFF (admins only) => empty array => all clients
+        client_ids: clientWise ? selectedClientIds : [],
         page: pagination.page,
         num_of_records: pagination.pageSize,
       };
@@ -148,7 +162,7 @@ export function useDashboardData({
     keys.agent,
     () =>
       postFetcher("/api/fetchAgentReport", {
-        client_id: selectedClientId,
+        client_ids: selectedClientIds,
         from_date: utcDateRange.from,
         to_date: utcDateRange.to,
       }),
@@ -167,7 +181,7 @@ export function useDashboardData({
   );
 
   const last7DaysQuery = useSWR(
-    selectedClientId && fetchLast7Days ? ["/api/fetchAgentDispositionLast7Days", selectedClientId] : null,
+    primaryClientId && fetchLast7Days ? ["/api/fetchAgentDispositionLast7Days", primaryClientId] : null,
     ([url, cid]: [string, string]) =>
       postFetcher(url, {
         client_id: cid,

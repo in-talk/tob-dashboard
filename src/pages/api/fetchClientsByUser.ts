@@ -15,7 +15,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: AuthedUs
   }
 
   const result = await db.query(
-    `SELECT c.name, c.client_id
+    `SELECT c.name, c.client_id, c.is_active
        FROM clients c
        INNER JOIN clients_by_users cbu ON c.client_id = cbu.client_id
       WHERE cbu.user_id = $1`,

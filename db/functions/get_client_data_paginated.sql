@@ -1,11 +1,18 @@
--- FUNCTION: public.get_client_data_paginated(bigint, timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer)
-
--- Drop the previous 8-arg signature first: adding p_user_id (9th) would
--- otherwise create a SECOND overload and make existing 8-arg calls ambiguous.
+-- FUNCTION: public.get_client_data_paginated(bigint[], timestamptz, timestamptz, text, integer, text, integer, integer, text)
+--
+-- Multi-client version. The first argument is now an ARRAY of client ids
+-- (p_client_ids bigint[]) instead of a single bigint, so the dashboard can
+-- show the calls of several selected clients at once. NULL (or an empty array)
+-- means "all clients" (admins only, used by the "Client Wise" OFF toggle).
+--
+-- Drop every earlier overload first so positional 9-arg calls can never become
+-- ambiguous between the old scalar signature and this array one.
 DROP FUNCTION IF EXISTS public.get_client_data_paginated(bigint, timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer);
+DROP FUNCTION IF EXISTS public.get_client_data_paginated(bigint, timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer, text);
+DROP FUNCTION IF EXISTS public.get_client_data_paginated(bigint[], timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer, text);
 
 CREATE OR REPLACE FUNCTION public.get_client_data_paginated(
-	p_client_id bigint,
+	p_client_ids bigint[],
 	p_start_date timestamp with time zone,
 	p_end_date timestamp with time zone,
 	p_caller_id text DEFAULT NULL::text,
@@ -25,11 +32,15 @@ DECLARE
     v_total_pages bigint;
     v_data jsonb;
     v_search text;
+    v_no_client boolean;
 BEGIN
     -- Sanitize pagination
     p_page_number := GREATEST(p_page_number, 1);
     p_page_size   := LEAST(GREATEST(p_page_size, 1), 100000);
     v_offset      := (p_page_number - 1) * p_page_size;
+
+    -- Treat NULL or an empty array as "all clients".
+    v_no_client := (p_client_ids IS NULL OR cardinality(p_client_ids) = 0);
 
     -- Prepare search pattern for global search
     v_search := '%' || p_search_term || '%';
@@ -38,7 +49,7 @@ BEGIN
     SELECT COUNT(*)
     INTO v_total_records
     FROM calls t
-    WHERE (p_client_id IS NULL OR t.client_id = p_client_id)
+    WHERE (v_no_client OR t.client_id = ANY(p_client_ids))
       AND t.disposition IS NOT NULL
       AND t.agent IS NOT NULL
       -- If specific search is active, ignore dates. Otherwise, respect them.
@@ -64,7 +75,7 @@ BEGIN
     -- 2. Fetch paginated data
     WITH paged_calls AS (
         SELECT t.* FROM calls t
-        WHERE (p_client_id IS NULL OR t.client_id = p_client_id)
+        WHERE (v_no_client OR t.client_id = ANY(p_client_ids))
           AND t.disposition IS NOT NULL
           AND t.agent IS NOT NULL
           AND (
@@ -87,11 +98,11 @@ BEGIN
     ),
     -- ... rest of your existing JSON building logic ...,
 
-    -- 3. Caller counts for the current page (per caller_id, within this client)
+    -- 3. Caller counts for the current page (per caller_id, within the selected clients)
     caller_counts AS (
         SELECT caller_id, COUNT(*) AS caller_count
         FROM calls
-        WHERE (p_client_id IS NULL OR client_id = p_client_id)
+        WHERE (v_no_client OR client_id = ANY(p_client_ids))
           AND caller_id IN (SELECT DISTINCT caller_id FROM paged_calls)
         GROUP BY caller_id
     ),
@@ -151,5 +162,8 @@ BEGIN
 END;
 $BODY$;
 
-ALTER FUNCTION public.get_client_data_paginated(bigint, timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer, text)
+ALTER FUNCTION public.get_client_data_paginated(bigint[], timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer, text)
     OWNER TO bilal_super_user;
+
+-- The dashboard connects as myuser; let it execute the new signature.
+GRANT EXECUTE ON FUNCTION public.get_client_data_paginated(bigint[], timestamp with time zone, timestamp with time zone, text, integer, text, integer, integer, text) TO myuser;

@@ -22,7 +22,15 @@ interface AutoRefreshProps {
   disabled?: boolean;
 }
 
+// Refresh interval is expressed in MINUTES (the auto-refresh timer multiplies
+// by 60 * 1000). 10 seconds = 1/6 minute.
+const TEN_SECONDS = 1 / 6;
+
 const refreshSlotsAdmin = [
+  {
+    label: "Every 10 seconds",
+    value: TEN_SECONDS,
+  },
   {
     label: "Every 30 seconds",
     value: 0.5,
@@ -50,6 +58,18 @@ const refreshSlotsAdmin = [
 ];
 
 const refreshSlotsClient = [
+  {
+    label: "Every 10 seconds",
+    value: TEN_SECONDS,
+  },
+  {
+    label: "Every 30 seconds",
+    value: 0.5,
+  },
+  {
+    label: "Every 1 minute",
+    value: 1,
+  },
   {
     label: "Every 5 minutes",
     value: 5,

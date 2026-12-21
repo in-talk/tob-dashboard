@@ -1,5 +1,5 @@
 // components/dashboard/DashboardContent.tsx
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/router";
 import dynamic from "next/dynamic";
 import { CallRecord } from "@/types/callRecord";
@@ -36,8 +36,11 @@ interface DashboardContentProps {
 
 export default function DashboardContent({ userId }: DashboardContentProps) {
   const router = useRouter();
-  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  const [showInactiveClients, setShowInactiveClients] = useState(false);
   const { data: session } = useSession();
+  const role = session?.user?.role;
+  const canToggleInactive = role === "admin" || role === "superAdmin";
 
   const [dateRange, setDateRange] = useState(() => {
     const now = new Date();
@@ -66,7 +69,7 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
 
   const { data, isLoading, utcDateRange, queries } = useDashboardData({
     userId,
-    selectedClientId,
+    selectedClientIds,
     dateRange,
     pagination,
     serverSearchTerm,
@@ -99,12 +102,36 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
     }
   }, [data.callRecords]);
 
+  // Clients visible in the selector: everyone sees active clients; only
+  // admins/superAdmins can reveal inactive ones via the checkbox. When the
+  // is_active flag is absent (older API responses) treat the client as active.
+  const visibleClients = useMemo(() => {
+    const list = data.clients ?? [];
+    if (canToggleInactive && showInactiveClients) return list;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return list.filter((c: any) => c.is_active !== false);
+  }, [data.clients, canToggleInactive, showInactiveClients]);
+
+  // client_id -> name, for the table's client column when several are selected.
+  const clientNameMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (data.clients ?? []).forEach((c: any) => {
+      m[String(c.client_id)] = c.name;
+    });
+    return m;
+  }, [data.clients]);
+
+  // Show a client column once more than one client is in view (either several
+  // selected, or "Client Wise" OFF which queries every client).
+  const showClientColumn = selectedClientIds.length > 1 || !clientWise;
+
   // Auto-select first client
   useEffect(() => {
-    if (!selectedClientId && data.clients.length > 0) {
-      setSelectedClientId(data.clients[0].client_id);
+    if (selectedClientIds.length === 0 && visibleClients.length > 0) {
+      setSelectedClientIds([visibleClients[0].client_id]);
     }
-  }, [data.clients, selectedClientId]);
+  }, [visibleClients, selectedClientIds]);
 
   // Deep link from the notification bell: `/?call_id=123` seeds a call_id
   // search so the table lands on exactly that call (the get_client_data
@@ -129,8 +156,8 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
 
   const handleStatWiseDisposition = useCallback(
     async (disposition: string, count: number) => {
-      if (!selectedClientId) {
-        console.error("Client ID is required for export");
+      if (selectedClientIds.length === 0) {
+        console.error("At least one client is required for export");
         return;
       }
 
@@ -138,7 +165,7 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
       try {
         // Prepare the payload
         const payload: Record<string, unknown> = {
-          client_id: selectedClientId,
+          client_ids: selectedClientIds,
           from_date: utcDateRange.from,
           to_date: utcDateRange.to,
           page: 1,
@@ -179,7 +206,7 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
         setExportingDisposition(null);
       }
     },
-    [selectedClientId, utcDateRange, session?.user?.role]
+    [selectedClientIds, utcDateRange, session?.user?.role]
   );
 
   // if (error) {
@@ -194,9 +221,12 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
   return (
     <div className="flex flex-1 flex-col gap-3 sm:gap-4 p-2 sm:p-4 pt-0 min-w-0">
       <DashboardHeader
-        clients={data.clients}
-        selectedClientId={selectedClientId}
-        onClientChange={setSelectedClientId}
+        clients={visibleClients}
+        selectedClientIds={selectedClientIds}
+        onClientChange={setSelectedClientIds}
+        showInactiveClients={showInactiveClients}
+        onShowInactiveChange={setShowInactiveClients}
+        canToggleInactive={canToggleInactive}
         dateRange={dateRange}
         onDateChange={setDateRange}
         autoRefresh={autoRefresh}
@@ -240,6 +270,8 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
           onGlobalSearchChange={setGlobalSearchTerm}
           clientWise={clientWise}
           onClientWiseChange={setClientWise}
+          clientNameMap={clientNameMap}
+          showClientColumn={showClientColumn}
         />
       </div>
 
