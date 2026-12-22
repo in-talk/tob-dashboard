@@ -2,7 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/router";
 import { useSession } from "next-auth/react";
-import { Bell, CheckCheck, ChevronDown, Download, Filter as FilterIcon, X } from "lucide-react";
+import {
+  Bell,
+  BellRing,
+  CheckCheck,
+  ChevronDown,
+  Download,
+  Filter as FilterIcon,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { format, formatDistanceToNow, subDays, startOfDay } from "date-fns";
 import { fetcher } from "@/utils/fetcher";
 import {
@@ -31,6 +41,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scrollArea";
 import { toast } from "@/hooks/use-toast";
 import { useTimezone } from "@/context/TimezoneContext";
+import { useDesktopNotifications } from "@/hooks/useDesktopNotifications";
 import type { AppNotification, NotificationsResponse } from "@/types/notifications";
 
 // Bell polls every 45s — near-real-time without any persistent connection
@@ -159,7 +170,13 @@ export default function NotificationBell() {
     { refreshInterval: POLL_MS, revalidateOnFocus: true }
   );
 
-  const notifications = data?.notifications ?? [];
+  // Memoised so its identity is stable between renders — the type dropdown,
+  // the visible-list memo, and the desktop-alert effect all depend on it and
+  // shouldn't recompute/re-fire on every unrelated render.
+  const notifications = useMemo(
+    () => data?.notifications ?? [],
+    [data]
+  );
   const unread = data?.unread ?? 0;
 
   const [filter, patchFilter, clearFilter] = useNotificationFilter();
@@ -179,6 +196,30 @@ export default function NotificationBell() {
     () => (filterActive ? notifications.filter((n) => matchesFilter(n, filter)) : notifications),
     [notifications, filter, filterActive]
   );
+
+  // Desktop pop-up + sound for newly-arrived notifications (Level 1).
+  const desktop = useDesktopNotifications();
+  const { notify } = desktop;
+
+  // On every fetched batch, hand the hook the notifications that pass the
+  // current filter (so a set filter narrows the pop-ups too; no filter = all).
+  // The hook de-dupes against its own last-seen id, so this can run each poll.
+  useEffect(() => {
+    if (!data) return;
+    const eligible = filterActive
+      ? notifications.filter((n) => matchesFilter(n, filter))
+      : notifications;
+    notify(
+      eligible.map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        severity: n.severity,
+      }))
+    );
+    // `notifications`/`filter` identities already capture the fetch + filter;
+    // `notify` is stable per active/sound state.
+  }, [data, notifications, filter, filterActive, notify]);
 
   async function markRead(payload: { id?: number; all?: boolean }) {
     // Optimistic update so the badge/dot react immediately.
@@ -275,6 +316,8 @@ export default function NotificationBell() {
           </div>
         </div>
 
+        <AlertsBar desktop={desktop} />
+
         {filterOpen && (
           <NotificationFilterPanel
             filter={filter}
@@ -350,6 +393,86 @@ export default function NotificationBell() {
         </ScrollArea>
       </PopoverContent>
     </Popover>
+  );
+}
+
+// Always-visible strip under the header that lets the admin turn on desktop
+// pop-ups (OS corner notifications) + a sound for newly-arrived notifications.
+// The pop-ups fire from any open dashboard tab, including a background/minimised
+// one — but not when the tab is fully closed (that would need Web Push).
+function AlertsBar({
+  desktop,
+}: {
+  desktop: ReturnType<typeof useDesktopNotifications>;
+}) {
+  const { permission, enabled, soundEnabled, active, enable, disable, setSound, test } =
+    desktop;
+
+  if (permission === "unsupported") {
+    return (
+      <div className="px-4 py-2 border-b bg-muted/20 text-[11px] text-muted-foreground">
+        This browser doesn&apos;t support desktop notifications.
+      </div>
+    );
+  }
+
+  const blocked = permission === "denied";
+
+  return (
+    <div className="px-4 py-2 border-b bg-muted/20 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+      <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={active}
+          disabled={blocked}
+          onChange={(e) => {
+            if (e.target.checked) void enable();
+            else disable();
+          }}
+          className="rounded border-muted-foreground/40 accent-primary"
+        />
+        <BellRing className="h-3.5 w-3.5" />
+        <span className={blocked ? "text-muted-foreground" : ""}>
+          Desktop alerts
+        </span>
+      </label>
+
+      <div className="flex items-center gap-2">
+        {active && (
+          <button
+            onClick={test}
+            className="text-[11px] text-muted-foreground hover:text-foreground"
+            title="Fire a test pop-up and sound"
+          >
+            Test
+          </button>
+        )}
+        <button
+          onClick={() => setSound(!soundEnabled)}
+          disabled={!enabled}
+          className={`inline-flex items-center justify-center h-6 w-6 rounded transition-colors ${
+            soundEnabled ? "text-foreground" : "text-muted-foreground"
+          } hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent`}
+          title={soundEnabled ? "Sound on — click to mute" : "Sound off — click to enable"}
+          aria-label={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
+        >
+          {soundEnabled ? (
+            <Volume2 className="h-4 w-4" />
+          ) : (
+            <VolumeX className="h-4 w-4" />
+          )}
+        </button>
+      </div>
+      </div>
+
+      {blocked && (
+        <p className="text-[10px] text-muted-foreground leading-snug">
+          Pop-ups are blocked for this site. Allow notifications in your
+          browser&apos;s site settings, then reload.
+        </p>
+      )}
+    </div>
   );
 }
 
