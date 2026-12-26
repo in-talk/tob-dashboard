@@ -1,10 +1,14 @@
 // components/dashboard/DashboardContent.tsx
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { useRouter } from "next/router";
 import dynamic from "next/dynamic";
+import { Reorder } from "framer-motion";
+import { RotateCcw } from "lucide-react";
 import { CallRecord } from "@/types/callRecord";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import { useSectionOrder } from "@/hooks/useSectionOrder";
 import DashboardHeader from "./DashboardHeader";
+import SortableSection from "./SortableSection";
 import Stats from "./Stats";
 import DispositionChart from "./DispositionChart";
 import { exportDispositionCSV } from "@/utils/csvExport";
@@ -28,6 +32,10 @@ const AllClientsAgentReport = dynamic(
   {
     ssr: false,
   }
+);
+const AnalyticsSection = dynamic(
+  () => import("./analytics/AnalyticsSection"),
+  { ssr: false }
 );
 
 interface DashboardContentProps {
@@ -126,12 +134,9 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
   // selected, or "Client Wise" OFF which queries every client).
   const showClientColumn = selectedClientIds.length > 1 || !clientWise;
 
-  // Auto-select first client
-  useEffect(() => {
-    if (selectedClientIds.length === 0 && visibleClients.length > 0) {
-      setSelectedClientIds([visibleClients[0].client_id]);
-    }
-  }, [visibleClients, selectedClientIds]);
+  // No client is selected by default — the user picks one (or several) from the
+  // multi-select. Every query in useDashboardData is gated on having a
+  // selection, so an empty selection simply shows an empty dashboard.
 
   // Deep link from the notification bell: `/?call_id=123` seeds a call_id
   // search so the table lands on exactly that call (the get_client_data
@@ -218,39 +223,68 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
   //   );
   // }
 
-  return (
-    <div className="flex flex-1 flex-col gap-3 sm:gap-4 p-2 sm:p-4 pt-0 min-w-0">
-      <DashboardHeader
-        clients={visibleClients}
-        selectedClientIds={selectedClientIds}
-        onClientChange={setSelectedClientIds}
-        showInactiveClients={showInactiveClients}
-        onShowInactiveChange={setShowInactiveClients}
-        canToggleInactive={canToggleInactive}
-        dateRange={dateRange}
-        onDateChange={setDateRange}
-        autoRefresh={autoRefresh}
-        setAutoRefresh={setAutoRefresh}
-        refreshInterval={refreshInterval}
-        setRefreshInterval={setRefreshInterval}
-        setLastUpdated={setLastUpdated}
-        getTimeAgo={getTimeAgo}
-        isLoading={isLoading}
-      />
+  const isAdmin = role === "admin";
 
-      <Stats
-        onClick={handleStatWiseDisposition}
-        agentReport={data.agentReport ?? []}
-        isLoading={queries.agentReport.isLoading}
-        exportingDisposition={exportingDisposition}
-      />
+  // Fixed default order of the reorderable content sections. Admin-only
+  // sections are appended so they only ever appear for admins; useSectionOrder
+  // reconciles a saved preference against this list.
+  const availableIds = useMemo(
+    () =>
+      isAdmin
+        ? [
+            "stats",
+            "analytics",
+            "dispositionChart",
+            "callTable",
+            "agentReport",
+            "allClientsReport",
+            "last7Days",
+          ]
+        : ["stats", "analytics", "dispositionChart", "callTable", "agentReport"],
+    [isAdmin]
+  );
 
-      <DispositionChart
-        dispositionChartData={data.dispositionChartData ?? []}
-        isLoading={queries.chartData.isLoading}
-      />
+  const { orderedIds, setOrderedIds, moveToTop, move, reset, isCustom } =
+    useSectionOrder(availableIds);
 
-      <div className="w-full my-6">
+  // Section id -> its label (for a11y/controls) and rendered node. Built fresh
+  // each render so every section sees current data; the control bar lives in
+  // DashboardHeader (pinned) and is not part of the reorderable set.
+  const sectionNodes: Record<string, { label: string; node: ReactNode }> = {
+    stats: {
+      label: "Statistics",
+      node: (
+        <Stats
+          onClick={handleStatWiseDisposition}
+          agentReport={data.agentReport ?? []}
+          isLoading={queries.agentReport.isLoading}
+          exportingDisposition={exportingDisposition}
+        />
+      ),
+    },
+    analytics: {
+      label: "Analytics",
+      node: (
+        <AnalyticsSection
+          agentReport={data.agentReport ?? []}
+          dispositionSeries={data.dispositionChartData ?? []}
+          agentLoading={queries.agentReport.isLoading}
+          chartLoading={queries.chartData.isLoading}
+        />
+      ),
+    },
+    dispositionChart: {
+      label: "Disposition Trend",
+      node: (
+        <DispositionChart
+          dispositionChartData={data.dispositionChartData ?? []}
+          isLoading={queries.chartData.isLoading}
+        />
+      ),
+    },
+    callTable: {
+      label: "Call Records",
+      node: (
         <CallDataTable
           callRecords={
             queries.callData.isLoading && previousCallRecords.length > 0
@@ -273,36 +307,114 @@ export default function DashboardContent({ userId }: DashboardContentProps) {
           clientNameMap={clientNameMap}
           showClientColumn={showClientColumn}
         />
-      </div>
-
-      <div className="flex flex-col gap-6">
+      ),
+    },
+    agentReport: {
+      label: "Agent Report",
+      node: (
         <AgentDispositionReport
           agentReport={data.agentReport ?? []}
           isLoading={queries.agentReport.isLoading}
           isExpanded={isAgentReportExpanded}
           onToggle={() => setIsAgentReportExpanded(!isAgentReportExpanded)}
         />
-        {session?.user?.role === "admin" && (
-          <>
-            <AllClientsAgentReport
-              agentReport={data.allClientsAgentReport ?? []}
-              clients={data.clients ?? []}
-              isLoading={queries.allClientsAgentReport.isLoading}
-              isExpanded={isAllClientsReportExpanded}
-              onToggle={() => setIsAllClientsReportExpanded(!isAllClientsReportExpanded)}
-            />
+      ),
+    },
+  };
 
+  if (isAdmin) {
+    sectionNodes.allClientsReport = {
+      label: "All Clients Report",
+      node: (
+        <AllClientsAgentReport
+          agentReport={data.allClientsAgentReport ?? []}
+          clients={data.clients ?? []}
+          isLoading={queries.allClientsAgentReport.isLoading}
+          isExpanded={isAllClientsReportExpanded}
+          onToggle={() =>
+            setIsAllClientsReportExpanded(!isAllClientsReportExpanded)
+          }
+        />
+      ),
+    };
+    sectionNodes.last7Days = {
+      label: "Agent Report · Last 7 Days",
+      node: (
+        <AgentDispositionLast7Days
+          data={data.last7DaysDisposition ?? []}
+          isLoading={queries.last7DaysDisposition.isLoading}
+          isExpanded={showLast7Days}
+          onToggle={() => setShowLast7Days(!showLast7Days)}
+        />
+      ),
+    };
+  }
 
-            <AgentDispositionLast7Days
-              data={data.last7DaysDisposition ?? []}
-              isLoading={queries.last7DaysDisposition.isLoading}
-              isExpanded={showLast7Days}
-              onToggle={() => setShowLast7Days(!showLast7Days)}
-            />
-          </>
+  return (
+    <div className="flex flex-1 flex-col gap-3 sm:gap-4 p-2 sm:p-4 pt-0 min-w-0">
+      <DashboardHeader
+        clients={visibleClients}
+        selectedClientIds={selectedClientIds}
+        onClientChange={setSelectedClientIds}
+        showInactiveClients={showInactiveClients}
+        onShowInactiveChange={setShowInactiveClients}
+        canToggleInactive={canToggleInactive}
+        dateRange={dateRange}
+        onDateChange={setDateRange}
+        autoRefresh={autoRefresh}
+        setAutoRefresh={setAutoRefresh}
+        refreshInterval={refreshInterval}
+        setRefreshInterval={setRefreshInterval}
+        setLastUpdated={setLastUpdated}
+        getTimeAgo={getTimeAgo}
+        isLoading={isLoading}
+      />
+
+      {/* Layout controls: a subtle hint plus a reset that only appears once the
+          user has customised the order. */}
+      <div className="flex items-center justify-between gap-2 min-h-[1.25rem] -mb-1">
+        <p className="hidden sm:block text-xs text-gray-400 dark:text-gray-500">
+          Hover a section and use the grip to drag, or the arrows to reorder.
+        </p>
+        {isCustom && (
+          <button
+            type="button"
+            onClick={reset}
+            className="ml-auto inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+            title="Restore the default section order"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset layout
+          </button>
         )}
-
       </div>
+
+      <Reorder.Group
+        as="div"
+        axis="y"
+        values={orderedIds}
+        onReorder={setOrderedIds}
+        className="flex flex-col gap-4 sm:gap-6 list-none"
+      >
+        {orderedIds.map((id, i) => {
+          const section = sectionNodes[id];
+          if (!section) return null;
+          return (
+            <SortableSection
+              key={id}
+              id={id}
+              label={section.label}
+              isFirst={i === 0}
+              isLast={i === orderedIds.length - 1}
+              onMoveUp={() => move(id, -1)}
+              onMoveDown={() => move(id, 1)}
+              onMoveToTop={() => moveToTop(id)}
+            >
+              {section.node}
+            </SortableSection>
+          );
+        })}
+      </Reorder.Group>
     </div>
   );
 }

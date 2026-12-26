@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw, Info } from "lucide-react";
+import { RefreshCw, Info, Download } from "lucide-react";
 import { GetServerSideProps } from "next";
 
 import { withAuth } from "@/utils/auth";
 import { toast } from "@/hooks/use-toast";
+import { downloadAgeMechanismExcel } from "@/utils/exportAgeMechanism";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -113,6 +114,26 @@ function TabLabel({ label, tabKey }: { label: string; tabKey: string }) {
 
 export default function AgeMechanism() {
   const [resetting, setResetting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownloadAll = async () => {
+    setDownloading(true);
+    try {
+      const total = await downloadAgeMechanismExcel();
+      toast({
+        variant: "success",
+        description: `Exported ${total} entr${total === 1 ? "y" : "ies"} to Excel`,
+      });
+    } catch (err) {
+      console.error(err);
+      toast({
+        variant: "destructive",
+        description: "Failed to export data. Please try again.",
+      });
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const handleResetCache = async () => {
     setResetting(true);
@@ -141,17 +162,28 @@ export default function AgeMechanism() {
             patterns
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={handleResetCache}
-          disabled={resetting}
-          className="shrink-0"
-        >
-          <RefreshCw
-            className={`mr-2 h-4 w-4 ${resetting ? "animate-spin" : ""}`}
-          />
-          {resetting ? "Resetting..." : "Reset Cache"}
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            onClick={handleDownloadAll}
+            disabled={downloading}
+          >
+            <Download
+              className={`mr-2 h-4 w-4 ${downloading ? "animate-pulse" : ""}`}
+            />
+            {downloading ? "Exporting..." : "Download All (Excel)"}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleResetCache}
+            disabled={resetting}
+          >
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${resetting ? "animate-spin" : ""}`}
+            />
+            {resetting ? "Resetting..." : "Reset Cache"}
+          </Button>
+        </div>
       </div>
 
       <TooltipProvider delayDuration={150}>
