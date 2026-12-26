@@ -43,7 +43,7 @@ export default function DashboardHeader({
   isLoading,
 }: DashboardHeaderProps) {
   return (
-    <div className="w-full flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 sticky top-0 z-10 bg-gray-100 dark:bg-sidebar p-3 rounded-sm">
+    <div className="w-full flex flex-wrap items-center gap-x-4 gap-y-2 sticky top-0 z-10 bg-gray-100 dark:bg-sidebar px-3 py-2 rounded-sm">
       <AutoRefresh
         refreshInterval={refreshInterval}
         autoRefresh={autoRefresh}
@@ -55,7 +55,7 @@ export default function DashboardHeader({
       />
 
       {clients.length > 1 && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-0.5 min-w-[180px]">
           <MultiClientSelector
             clients={clients}
             selectedClientIds={selectedClientIds}
@@ -65,7 +65,7 @@ export default function DashboardHeader({
             disabled={isLoading}
           />
           {canToggleInactive && (
-            <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer pl-1">
+            <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer pl-1">
               <input
                 type="checkbox"
                 checked={showInactiveClients}
@@ -77,7 +77,7 @@ export default function DashboardHeader({
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 ml-auto">
         <NewDateFilter
           onDateChange={onDateChange}
           autoRefresh={autoRefresh}

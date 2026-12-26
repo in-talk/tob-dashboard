@@ -102,8 +102,8 @@ function AutoRefresh({
   const refreshSlots = userRole === "admin" ? refreshSlotsAdmin : refreshSlotsClient;
 
   return (
-    <div className="flex items-center gap-4 flex-wrap py-2">
-      <label className="flex items-center gap-2">
+    <div className="flex items-center gap-3 flex-wrap">
+      <label className="flex items-center gap-2 text-sm whitespace-nowrap">
         <input
           type="checkbox"
           checked={autoRefresh}
@@ -119,7 +119,7 @@ function AutoRefresh({
         value={`${refreshInterval}`}
         onValueChange={(value) => setRefreshInterval(Number(value))}
       >
-        <SelectTrigger className="w-full sm:w-[180px]">
+        <SelectTrigger className="w-[150px] h-9">
           <SelectValue placeholder="Select interval" />
         </SelectTrigger>
         <SelectContent>
